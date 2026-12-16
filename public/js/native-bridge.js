@@ -266,3 +266,25 @@ export async function getPushToken() {
     return null;
   }
 }
+
+/** Reads Arabic aloud on the phone. Resolves { available } inside the app, or null in a browser. */
+export async function speakArabicNative(text) {
+  if (!inNativeApp()) return null;
+  try {
+    return await plugin("PrayerBridge").speakArabic({ text: String(text || "") });
+  } catch {
+    return { available: false };
+  }
+}
+
+/** A reminder the user tapped in a notification, taken once. Null if there is none or outside the app. */
+export async function getPendingAction() {
+  if (!inNativeApp()) return null;
+  try {
+    const result = await plugin("PrayerBridge").getPendingAction();
+    if (!result?.action) return null;
+    return JSON.parse(String(result.action));
+  } catch {
+    return null;
+  }
+}

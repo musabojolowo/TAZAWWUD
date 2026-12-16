@@ -6,7 +6,7 @@
 // Bump CACHE_VERSION whenever cached assets change, to bust old caches.
 // ============================================================================
 
-const CACHE_VERSION = "tazawwud-shell-v90";
+const CACHE_VERSION = "tazawwud-shell-v106";
 // Icon and text fonts are kept in their own cache, so they survive version changes.
 const FONT_CACHE = "tazawwud-fonts-v1";
 
@@ -27,6 +27,17 @@ const APP_SHELL_ASSETS = [
   "/css/home-redesign.css",
   "/css/adhkar-redesign.css",
   "/css/admin-reminders.css",
+  "/css/quran-home.css",
+  "/css/quran-theme.css",
+  "/fonts/NotoNaskhArabic-Regular.ttf",
+  "/fonts/NotoNaskhArabic-Bold.ttf",
+  "/fonts/Inter-Regular.ttf",
+  "/fonts/Inter-SemiBold.ttf",
+  "/data/quran-uthmani.json",
+  "/data/quran-pickthall.json",
+  "/data/quran-metadata.json",
+  "/js/quran-settings.js",
+  "/js/reminder-card.js",
   "/css/tracker.css",
   "/css/sidebar-redesign.css",
   "/js/about-view.js",
@@ -51,7 +62,6 @@ const APP_SHELL_ASSETS = [
   "/js/notifications.js",
   "/js/qibla.js",
   "/js/calendar.js",
-  "/js/adhkar.js",
   "/js/storage.js",
   "/js/cloud-sync.js",
   "/js/error-boundary.js",

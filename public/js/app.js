@@ -82,14 +82,6 @@ function loadCalendarModule() {
   return calendarModulePromise;
 }
 
-let adhkarModulePromise = null;
-function loadAdhkarModule() {
-  if (!adhkarModulePromise) {
-    adhkarModulePromise = import("/js/adhkar.js");
-  }
-  return adhkarModulePromise;
-}
-
 let homeModulePromise = null;
 function loadHomeModule() {
   if (!homeModulePromise) {
@@ -234,6 +226,7 @@ function initCloudSync({ cloud, authModule }) {
  * points at that view (or its nav group, e.g. "reader"/"mushaf" -> "quran").
  */
 function showView(viewName) {
+  document.getElementById("quran-float-continue")?.remove();
   if (!VALID_VIEWS.includes(viewName)) {
     viewName = "home";
   }
@@ -404,6 +397,12 @@ function renderContinueReadingBanner(bannerId = "continue-reading-banner") {
   if (!banner) return;
 
   const lastSurah = localStorage.getItem("tazawwud:lastReadSurah");
+  if (bannerId === "continue-reading-banner") {
+    // Qur'an page: a small floating button instead of a card.
+    banner.innerHTML = "";
+    renderFloatingContinue(lastSurah);
+    return;
+  }
   if (!lastSurah) {
     banner.innerHTML = "";
     return;
@@ -416,20 +415,54 @@ function renderContinueReadingBanner(bannerId = "continue-reading-banner") {
       <span class="material-symbols-rounded icon" aria-hidden="true">chevron_right</span>
     </button>
   `;
-  banner.querySelector(".continue-reading-btn").addEventListener("click", () => openSurah(Number(lastSurah)));
+  // Continue Reading goes to the verse last read, when it is known.
+  let lastRead = null;
+  try {
+    lastRead = JSON.parse(localStorage.getItem("tazawwud:recentReads") || "[]")[0] || null;
+  } catch {
+    lastRead = null;
+  }
+  banner.querySelector(".continue-reading-btn").addEventListener("click", () =>
+    lastRead && Number(lastRead.surah) === Number(lastSurah)
+      ? openSurah(Number(lastSurah), Number(lastRead.ayah))
+      : openSurah(Number(lastSurah))
+  );
+}
+
+/** The floating Continue Reading pill on the Qur'an page. Removed when the page is left. */
+function renderFloatingContinue(lastSurah) {
+  document.getElementById("quran-float-continue")?.remove();
+  if (!lastSurah) return;
+  let lastRead = null;
+  try {
+    lastRead = JSON.parse(localStorage.getItem("tazawwud:recentReads") || "[]")[0] || null;
+  } catch {
+    lastRead = null;
+  }
+  const pill = document.createElement("button");
+  pill.type = "button";
+  pill.id = "quran-float-continue";
+  pill.className = "quran-float-continue";
+  pill.innerHTML = `<span class="material-symbols-rounded icon" aria-hidden="true">auto_stories</span><span>Continue Reading</span>`;
+  pill.addEventListener("click", () =>
+    lastRead && Number(lastRead.surah) === Number(lastSurah)
+      ? openSurah(Number(lastSurah), Number(lastRead.ayah))
+      : openSurah(Number(lastSurah))
+  );
+  document.body.append(pill);
 }
 
 /**
  * Opens the Mushaf (page-by-page) view for a single Surah — the default
  * reading experience. Called from the Surah list.
  */
-function openSurah(surahNumber) {
+function openSurah(surahNumber, ayahNumber) {
   showView("mushaf");
   history.pushState(null, "", `#quran/${surahNumber}`);
 
   const mushafRootEl = document.getElementById("mushaf-root");
   loadMushafModule()
-    .then(({ openSurahInMushaf }) => openSurahInMushaf(mushafRootEl, surahNumber))
+    .then(({ openSurahInMushaf }) => openSurahInMushaf(mushafRootEl, surahNumber, ayahNumber))
     .catch((error) => console.error("[TAZAWWUD] Failed to load Mushaf module:", error));
 }
 
@@ -502,6 +535,27 @@ window.tazawwudHandleBack = () => {
 };
 
 function initRouter() {
+  // The Page option on the Quran front page: show that one page of the Mushaf.
+  window.addEventListener("tazawwud:open-unit", (event) => {
+    const { type, index } = event.detail || {};
+    if (!type || !Number.isInteger(index)) return;
+    showView("mushaf");
+    history.pushState(null, "", "#quran");
+    const mushafRootEl = document.getElementById("mushaf-root");
+    loadMushafModule()
+      .then(({ openUnitInMushaf }) => openUnitInMushaf(mushafRootEl, type, index))
+      .catch((error) => console.error("[TAZAWWUD] Could not open the unit:", error));
+  });
+  window.addEventListener("tazawwud:open-page", (event) => {
+    const pageNumber = Number(event.detail);
+    if (!pageNumber) return;
+    showView("mushaf");
+    history.pushState(null, "", "#quran");
+    const mushafRootEl = document.getElementById("mushaf-root");
+    loadMushafModule()
+      .then(({ openPageInMushaf }) => openPageInMushaf(mushafRootEl, pageNumber))
+      .catch((error) => console.error("[TAZAWWUD] Could not open the page:", error));
+  });
   // A settings row can ask the page to scroll to one of its groups once it opens.
   document.addEventListener("click", (event) => {
     const row = event.target.closest?.("[data-goto-anchor]");
@@ -542,11 +596,12 @@ function initRouter() {
   // both stay one tap away from each other).
   document.getElementById("mushaf-switch-to-verses-btn")?.addEventListener("click", () => {
     const surahNumber = document.getElementById("mushaf-root")?.dataset.currentSurah;
-    openSurahInReader(Number(surahNumber) || 1);
+    // No fallback to surah 1: if the surah is not known yet, do nothing.
+    if (surahNumber) openSurahInReader(Number(surahNumber));
   });
   document.getElementById("reader-switch-to-mushaf-btn")?.addEventListener("click", () => {
     const surahNumber = document.getElementById("reader-content")?.dataset.currentSurah;
-    openSurah(Number(surahNumber) || 1);
+    if (surahNumber) openSurah(Number(surahNumber));
   });
 
   // A bookmark tap asks for one surah at one ayah. The reader renders asynchronously,
@@ -680,6 +735,8 @@ async function initFirebaseFeatures() {
 function initApp() {
   renderFooterYear();
   initRouter();
+  // A reminder tapped in a notification opens as a card in the app.
+  import("/js/reminder-card.js").then((m) => m.initReminderCard()).catch(() => {});
   // First launch only: intro screens, then the location and notification prompts.
   import("/js/onboarding.js")
     .then(({ maybeStartOnboarding }) => maybeStartOnboarding())
